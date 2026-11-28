@@ -21,8 +21,9 @@ function sink() {
 // Valeportaali: vastaa CLI:n reitteihin ja kirjaa pyynnöt.
 // follow(reads): oma vastaus julkaisun tilan kyselyyn (Response tai heitetty virhe = verkko poikki).
 // kaytto: tunnistuksen ehdottama käyttö (oletus verkkosivu), orgs: organisaatiot, upload(n): oma vastaus paketin lähetykseen
-// (Response, heitetty virhe tai undefined = tavallinen), projects: valmiit projektit.
-function fakePortal({ fail, follow, kaytto = "verkkosivu", orgs, upload, projects: initial = [] } = {}) {
+// (Response, heitetty virhe tai undefined = tavallinen), projects: valmiit projektit, orgLost: organisaatio-otsake ei mene
+// perille (portaali vastaa aina oletusorganisaatiolla boggo, kuten tuotannossa 29.11.2026).
+function fakePortal({ fail, follow, kaytto = "verkkosivu", orgs, upload, projects: initial = [], orgLost = false } = {}) {
   const calls = [];
   let polls = 0;
   let reads = 0;
@@ -32,14 +33,15 @@ function fakePortal({ fail, follow, kaytto = "verkkosivu", orgs, upload, project
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
     const auth = init.headers?.Authorization;
-    calls.push({ method: init.method, path: u.pathname, search: u.search, auth, org: init.headers?.["X-Boggo-Organisaatio"], body: init.body });
+    calls.push({ method: init.method, path: u.pathname, search: u.search, auth, org: init.headers?.["X-Cli-Organisaatio"], body: init.body });
     const p = u.pathname;
+    const org = (!orgLost && init.headers?.["X-Cli-Organisaatio"]) || "boggo";
     if (p === "/api/cli/laite")
       return json(201, { laitekoodi: "l".repeat(43), kayttajakoodi: "KHTR-4MXA", osoite: "https://portaali.test/cli?koodi=KHTR-4MXA", voimassa_s: 600, valit_s: 2 });
     if (p === "/api/cli/laite/tunnus") return ++polls < 2 ? json(202, { tila: "odottaa" }) : json(200, { tunnus: TOKEN, kayttaja: { sahkoposti: "don@example.com" } });
     if (auth !== `Bearer ${TOKEN}`) return json(401, { error: "Kirjaudu ensin: boggo login", login: true });
     if (p === "/api/cli/mina")
-      return json(200, { kayttaja: { sahkoposti: "don@example.com", nimi: "Don" }, organisaatio: "boggo", organisaatiot: orgs ?? [{ tunnus: "boggo", nimi: "Boggo Oy", rooli: "owner" }] });
+      return json(200, { kayttaja: { sahkoposti: "don@example.com", nimi: "Don" }, organisaatio: org, organisaatiot: orgs ?? [{ tunnus: "boggo", nimi: "Boggo Oy", rooli: "owner" }] });
     if (p === "/api/cli/tunnus") return new Response(null, { status: 204 });
     if (p === "/api/cli/tunnista") {
       const b = JSON.parse(init.body);
@@ -47,7 +49,7 @@ function fakePortal({ fail, follow, kaytto = "verkkosivu", orgs, upload, project
     }
     if (p === "/api/cli/nimi") return json(200, u.searchParams.get("nimi") === "varattu" ? { vapaa: false, syy: "Nimi varattu on jo käytössä.", ehdotukset: ["varattu-2"] } : { vapaa: true });
     if (p === "/api/cli/projektit" && init.method === "GET")
-      return json(200, { projektit: projects, koot: [{ id: "perus", nimi: "Perus", kuvaus: "1 vCPU", hinta: "9 €/kk + alv" }] });
+      return json(200, { organisaatio: org, projektit: projects, koot: [{ id: "perus", nimi: "Perus", kuvaus: "1 vCPU", hinta: "9 €/kk + alv" }] });
     if (p === "/api/cli/projektit" && init.method === "POST") {
       const b = JSON.parse(init.body);
       projects.push({ nimi: b.nimi, vmid: 1234, tyyppi: "palvelin", tila: "valmis", osoite: `https://${b.nimi}.boggo.app`, julkaistava: true });
@@ -695,4 +697,119 @@ test("ilme: päätteessä elävä rivi, valmiit vaiheet ✓-riveinä kestoineen;
   const ci = await runColors(["push", "--prod"], { cwd, portal: fakePortal(), env: { CI: "true", NO_COLOR: "1" } });
   assert.ok(!ci.err.includes("\r"), "CI: ei elävää riviä");
   assert.match(ci.err, / {2}› Puretaan paketti…/);
+});
+
+// Havainto 29.11.2026 (Don): boggo projects --org cofi-company ja --org boggo palauttivat saman listan, koska otsake ei mennyt
+// perille. CLI ei saa hiljaa käyttää eri organisaatiota kuin pyydettiin.
+const COFICO = { nimi: "cofico", vmid: 1016, tyyppi: "palvelin", kaytto: "rajapinta", tila: "valmis", osoite: "https://cofico.boggo.app", julkaistava: false, lahde: null, yllapitaaBoggo: false };
+const ORGS = [
+  { tunnus: "boggo", nimi: "Boggo Oy", rooli: "owner" },
+  { tunnus: "cofi-company", nimi: "Cofi Company", rooli: "admin" },
+];
+
+test("org: --org lähetetään otsakkeena, JSON kertoo organisaation ja syyn, miksi projektiin ei voi julkaista", async () => {
+  const home = mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const cwd = mkdtempSync(join(tmpdir(), "boggo-kansio-"));
+  const portal = fakePortal({
+    orgs: ORGS,
+    projects: [
+      COFICO,
+      { nimi: "kauppa", vmid: 1234, tyyppi: "palvelin", kaytto: "verkkosivu", tila: "valmis", osoite: "https://kauppa.boggo.app", julkaistava: true, lahde: "cli", yllapitaaBoggo: false },
+      { nimi: "tiima", vmid: 1043, tyyppi: "palvelin", kaytto: "verkkosivu", tila: "valmis", osoite: "https://tiima.boggo.app", julkaistava: false, lahde: "github", yllapitaaBoggo: true },
+      { nimi: "kanta", vmid: 1042, tyyppi: "tietokanta", kaytto: "supabase", tila: "valmis", osoite: null, julkaistava: false, lahde: null, yllapitaaBoggo: false },
+    ],
+  });
+  const r = await run(["projects", "--org", "cofi-company", "--json"], { home, cwd, portal, env: CI });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(portal.calls.at(-1).org, "cofi-company");
+  const list = JSON.parse(r.out);
+  assert.deepEqual(list.map((p) => [p.nimi, p.org, p.syy]), [
+    ["cofico", "cofi-company", "ei_julkaisuputkea"],
+    ["kauppa", "cofi-company", null],
+    ["tiima", "cofi-company", "boggo_yllapitaa"],
+    ["kanta", "cofi-company", "tietokanta"],
+  ]);
+  // Portaalin kentät säilyvät ennallaan.
+  assert.deepEqual({ ...list[0], org: undefined, syy: undefined }, { ...COFICO, org: undefined, syy: undefined });
+
+  const table = await run(["projects", "--org", "cofi-company"], { home, cwd, portal, env: CI });
+  assert.match(table.out, /cofico .*https:\/\/cofico\.boggo\.app  · ei julkaisuputkea\n/);
+  assert.match(table.out, /tiima .*· Boggo julkaisee\n/);
+  assert.match(table.out, /kauppa .*https:\/\/kauppa\.boggo\.app\n/);
+  assert.ok(!/kanta .*·/.test(table.out), "tietokannalle ei syytä");
+});
+
+test("org: jos portaali vastaa eri organisaatiolla kuin pyydettiin, komento keskeytyy eikä mitään luoda", async () => {
+  const home = mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const portal = fakePortal({ orgs: ORGS, orgLost: true, projects: [COFICO] });
+  const want = "Boggo Cloud vastasi organisaation boggo tiedoilla, vaikka pyysit organisaatiota cofi-company. Mitään ei muutettu.";
+
+  const list = await run(["projects", "--org", "cofi-company", "--json"], { home, cwd: mkdtempSync(join(tmpdir(), "boggo-kansio-")), portal, env: CI });
+  assert.equal(list.code, 1);
+  assert.equal(list.out, "", "ei väärän organisaation listaa");
+  assert.ok(list.err.includes(want), list.err);
+
+  const who = await run(["whoami", "--org", "cofi-company"], { home, cwd: mkdtempSync(join(tmpdir(), "boggo-kansio-")), portal, env: CI });
+  assert.equal(who.code, 1);
+  assert.ok(who.err.includes(want), who.err);
+
+  const cwd = project();
+  const created = await run(["init", "--org", "cofi-company", "--name", "uusi", "--yes"], { home, cwd, portal, env: CI });
+  assert.equal(created.code, 1);
+  assert.ok(created.err.includes(want), created.err);
+  assert.ok(!portal.calls.some((c) => c.method === "POST" && c.path === "/api/cli/projektit"), "projektia ei luotu väärään organisaatioon");
+
+  // Kirjainkoko ei ratkaise; oma oletusorganisaatio toimii.
+  const same = await run(["projects", "--org", "BOGGO", "--json"], { home, cwd, portal, env: CI });
+  assert.equal(same.code, 0, same.err);
+  assert.equal(JSON.parse(same.out)[0].org, "boggo");
+});
+
+test("org: otsake on X-Cli-Organisaatio (reuna poistaa X-Boggo-*), ja push, promote ja link tarkistavat organisaation", async () => {
+  // Otsakkeen nimi: ei koskaan X-Boggo-alkuista.
+  const headers = [];
+  const spy = fakePortal({ orgs: ORGS, projects: [COFICO] });
+  const fetch = (url, init = {}) => (headers.push(Object.keys(init.headers ?? {})), spy.fetch(url, init));
+  const ok = await run(["projects", "--org", "cofi-company", "--json"], { home: mkdtempSync(join(tmpdir(), "boggo-koti-")), cwd: mkdtempSync(join(tmpdir(), "boggo-kansio-")), portal: { fetch }, env: CI });
+  assert.equal(ok.code, 0, ok.err);
+  assert.ok(headers.flat().includes("X-Cli-Organisaatio"));
+  assert.ok(!headers.flat().some((h) => /^x-boggo-/i.test(h)), JSON.stringify(headers));
+
+  // Kansio yhdistetty organisaation cofi-company projektiin, mutta portaali vastaa oletusorganisaatiolla: ei pakettia.
+  const cwd = linkedProject();
+  writeFileSync(join(cwd, ".boggo", "projekti.json"), JSON.stringify({ organisaatio: "cofi-company", projekti: "kauppa", vmid: 1234, portaali: "https://portaali.test" }));
+  for (const argv of [["push"], ["push", "--prod"], ["promote", "7"]]) {
+    const portal = fakePortal({ orgs: ORGS, orgLost: true });
+    const r = await run(argv, { home: mkdtempSync(join(tmpdir(), "boggo-koti-")), cwd, portal, env: CI });
+    assert.equal(r.code, 1, argv.join(" "));
+    assert.ok(r.err.includes("vaikka pyysit organisaatiota cofi-company"), r.err);
+    assert.ok(!portal.calls.some((c) => c.path.startsWith("/api/cli/projektit/1234")), `${argv.join(" ")}: ei lähetystä eikä julkaisua`);
+  }
+  // Sama kansio, kun organisaatio menee perille: push toimii.
+  const fine = await run(["push"], { home: mkdtempSync(join(tmpdir(), "boggo-koti-")), cwd, portal: fakePortal({ orgs: ORGS }), env: CI });
+  assert.equal(fine.code, 0, fine.err);
+
+  const linkCwd = mkdtempSync(join(tmpdir(), "boggo-kansio-"));
+  const linked = await run(["link", "--org", "cofi-company", "--project", "cofico"], { home: mkdtempSync(join(tmpdir(), "boggo-koti-")), cwd: linkCwd, portal: fakePortal({ orgs: ORGS, orgLost: true, projects: [COFICO] }), env: CI });
+  assert.equal(linked.code, 1);
+  assert.ok(linked.err.includes("vaikka pyysit organisaatiota cofi-company"), linked.err);
+});
+
+test("org: portaalin syyt organisaatio (403/400) ja jono_taynna (429) omilla teksteillä kummallakin kielellä", async () => {
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const base = fakePortal({ orgs: ORGS });
+  const denied = { fetch: async (url, init) => (new URL(url).pathname === "/api/cli/projektit" ? json(403, { error: "Et kuulu organisaatioon olematon tai sitä ei ole.", syy: "organisaatio" }) : base.fetch(url, init)) };
+  const home = mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const cwd = mkdtempSync(join(tmpdir(), "boggo-kansio-"));
+  const fi = await run(["projects", "--org", "olematon"], { home, cwd, portal: denied, env: CI });
+  assert.equal(fi.code, 1);
+  assert.ok(fi.err.includes("Et kuulu organisaatioon olematon tai sitä ei ole. Katso organisaatiosi: boggo whoami"), fi.err);
+  const en = await run(["projects", "--org", "olematon"], { home, cwd, portal: denied, env: { ...CI, BOGGO_LANG: "en" } });
+  assert.ok(en.err.includes("You are not a member of organization olematon"), en.err);
+
+  const full = fakePortal({ upload: () => json(429, { error: "Jono täynnä", syy: "jono_taynna" }) });
+  const r = await run(["push"], { home, cwd: linkedProject(), portal: full, env: CI });
+  assert.equal(r.code, 1);
+  assert.ok(r.err.includes("Odota, että edelliset julkaisut valmistuvat"), r.err);
+  assert.equal(full.calls.filter((c) => c.path === "/api/cli/projektit/1234/julkaisut").length, 1, "ei uudelleenyritystä");
 });

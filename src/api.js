@@ -99,7 +99,9 @@ export async function call(ctx, method, path, { body, org, query, timeoutMs = 60
   for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
   const headers = { Accept: "application/json", "User-Agent": `boggo-cli/${ctx.version}` };
   if (ctx.token) headers.Authorization = `Bearer ${ctx.token}`;
-  if (org) headers["X-Boggo-Organisaatio"] = org;
+  // Organisaatio otsakkeella X-Cli-Organisaatio. EI X-Boggo-alkuista: reunan Caddy poistaa kävijän X-Boggo-*-otsakkeet
+  // (tietoturvasääntö), joten sellainen ei koskaan tavoita portaalia (havainto 29.11.2026).
+  if (org) headers["X-Cli-Organisaatio"] = org;
   let payload;
   let duplex;
   if (Buffer.isBuffer(body)) {
@@ -124,6 +126,9 @@ export async function call(ctx, method, path, { body, org, query, timeoutMs = 60
   }
   const data = await res.json().catch(() => ({}));
   if (res.ok) return { status: res.status, data };
-  const message = typeof data.error === "string" ? data.error : ctx.t.httpFailed(res.status);
+  // Tunnetut syyt CLI:n omalla tekstillä (myös englanniksi): organisaatio = --org ei kelpaa (403/400), jono_taynna = organisaatiolla
+  // on jo 3 pakettia kesken (429). Muuten portaalin oma selkokielinen viesti.
+  const known = data.syy === "jono_taynna" ? ctx.t.queueFull : data.syy === "organisaatio" && org ? ctx.t.orgDenied(org) : null;
+  const message = known ?? (typeof data.error === "string" ? data.error : ctx.t.httpFailed(res.status));
   throw new ApiError(res.status, res.status === 401 && data.login ? ctx.t.loginAgain : message, data);
 }

@@ -41,6 +41,10 @@ Paketista jäävät pois `.git`, `node_modules`, `.boggo`, `.env`-tiedostot (pai
 `.gitignoren` ja `.boggoignoren` tiedostot sekä yli 50 Mt:n tiedostot; raja 100 Mt pakattuna. Kirjautumistunnus on tiedostossa
 `~/.boggo/tunnus.json` (600); CI:ssä ympäristömuuttuja `BOGGO_TOKEN`. Kansion yhteys on kansiossa `.boggo` (lisätään .gitignoreen).
 
+`boggo projects --json` antaa jokaisesta projektista portaalin kentät sekä `org` (organisaation tunnus) ja `syy`, miksi
+projektiin ei voi julkaista komentoriviltä (`null` = voi; `ei_julkaisuputkea`, `boggo_yllapitaa`, `tietokanta`). Jos Boggo Cloud
+vastaa eri organisaation tiedoilla kuin `--org` pyysi, komento keskeytyy eikä muuta mitään.
+
 CI:ssä kansiota ei ole yhdistetty (`.boggo` on .gitignoressa), joten anna projekti ja organisaatio:
 `BOGGO_TOKEN=… npx boggo push --prod --project kauppa --org yritys`. Jos kuulut useampaan organisaatioon, `--org` on pakollinen
 ilman päätettä; oletusorganisaatiota ei valita hiljaa.
@@ -86,6 +90,10 @@ npm test
 ```
 
 Ei riippuvuuksia. Kaikki tekstit molemmilla kielillä ovat tiedostossa `src/messages.js`.
+
+**Otsakkeet:** CLI:n omat HTTP-otsakkeet eivät saa alkaa `X-Boggo-`. Reunan Caddy poistaa kävijän `X-Boggo-*`-otsakkeet
+(tietoturvasääntö), joten sellainen ei koskaan tavoita portaalia. Organisaatio kulkee otsakkeella `X-Cli-Organisaatio`
+(Donin päätös 29.11.2026).
 
 ## Lisenssi
 
