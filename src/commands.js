@@ -268,7 +268,31 @@ async function logout(ctx) {
 
 async function me(ctx) {
   requireLogin(ctx);
-  return (await ctx.api("GET", "/api/cli/mina", { org: ctx.args.org })).data;
+  const data = (await ctx.api("GET", "/api/cli/mina", { org: ctx.args.org })).data;
+  sameOrg(ctx, ctx.args.org, data.organisaatio);
+  return data;
+}
+
+// Portaali vastaa pyydetyn organisaation nimissä (kevyt kysely ennen julkaisua yhdistetystä kansiosta).
+async function orgCheck(ctx, org) {
+  const data = (await ctx.api("GET", "/api/cli/mina", { org })).data;
+  sameOrg(ctx, org, data.organisaatio);
+}
+
+// Pyydetty organisaatio (--org tai kansion yhteys) on oltava se, jonka tiedoilla portaali vastasi. Muuten esim. init loisi projektin
+// väärään organisaatioon, jos portaali ei saa organisaatiota (29.11.2026: reuna poisti X-Boggo-Organisaatio-otsakkeen hiljaa).
+function sameOrg(ctx, wanted, got) {
+  if (!wanted || typeof got !== "string") return;
+  if (got.toLowerCase() !== String(wanted).trim().toLowerCase()) throw new UserError(ctx.t.orgNotApplied(wanted, got));
+}
+
+// Miksi projektiin ei voi julkaista komentoriviltä (null = voi). Portaalin kentistä: julkaistava, tyyppi, lahde, yllapitaaBoggo.
+export function deployBlock(p) {
+  if (p.julkaistava) return null;
+  if (p.tyyppi === "tietokanta") return "tietokanta";
+  if (!p.lahde) return "ei_julkaisuputkea";
+  if (p.yllapitaaBoggo) return "boggo_yllapitaa";
+  return "ei_julkaistava";
 }
 
 async function whoami(ctx) {
@@ -307,7 +331,9 @@ async function pickOrg(ctx) {
 }
 
 async function projectList(ctx, org) {
-  return (await ctx.api("GET", "/api/cli/projektit", { org })).data;
+  const data = (await ctx.api("GET", "/api/cli/projektit", { org })).data;
+  sameOrg(ctx, org, data.organisaatio);
+  return data;
 }
 
 async function projects(ctx) {
@@ -315,7 +341,9 @@ async function projects(ctx) {
   const org = ctx.args.org ?? readLink(ctx.cwd)?.organisaatio;
   const list = await projectList(ctx, org);
   if (ctx.args.json) {
-    ctx.raw(JSON.stringify(list.projektit, null, 2));
+    // org: organisaatio, jonka projektit nämä ovat (portaalin vastauksesta); syy: miksi ei julkaistava (null = julkaistava).
+    const orgSlug = list.organisaatio ?? org ?? null;
+    ctx.raw(JSON.stringify(list.projektit.map((p) => ({ ...p, org: orgSlug, syy: deployBlock(p) })), null, 2));
     return 0;
   }
   if (!list.projektit.length) {
@@ -328,7 +356,10 @@ async function projects(ctx) {
   const width = Math.max(...list.projektit.map((p) => p.nimi.length)) + 2;
   for (const p of list.projektit) {
     const state = (ctx.t.states[p.tila] ?? p.tila).padEnd(10);
-    ctx.out(`  ${o.bold(p.nimi.padEnd(width))}${o.dim((ctx.t.kinds[p.tyyppi] ?? p.tyyppi).padEnd(12))}${(stateColor[p.tila] ?? String)(state)}${p.osoite ?? ""}`);
+    // Palvelin, johon ei voi julkaista (esim. julkaisuputki pois päältä): syy himmeänä rivin loppuun.
+    const block = p.tyyppi === "palvelin" ? deployBlock(p) : null;
+    const note = block ? o.dim(`${p.osoite ? "  · " : ""}${ctx.t.notDeployable[block]}`) : "";
+    ctx.out(`  ${o.bold(p.nimi.padEnd(width))}${o.dim((ctx.t.kinds[p.tyyppi] ?? p.tyyppi).padEnd(12))}${(stateColor[p.tila] ?? String)(state)}${p.osoite ?? ""}${note}`);
   }
   return 0;
 }
@@ -456,7 +487,11 @@ async function target(ctx, { noInit = false } = {}) {
   const linked = readLink(ctx.cwd);
   // Toisen portaalin (esim. testiympäristön) projektinumero osoittaisi tässä portaalissa eri projektiin.
   if (linked?.portaali && linked.portaali !== ctx.portal) throw new UserError(ctx.t.linkOtherPortal(linked.portaali, ctx.portal));
-  if (linked) return { org: linked.organisaatio, projekti: linked.projekti, vmid: linked.vmid };
+  if (linked) {
+    // Kansion organisaatio tarkistetaan ennen pakettia: portaali ei saa julkaista toisen organisaation nimissä.
+    if (linked.organisaatio) await orgCheck(ctx, linked.organisaatio);
+    return { org: linked.organisaatio, projekti: linked.projekti, vmid: linked.vmid };
+  }
   if (!ctx.interactive || noInit) throw new UserError(ctx.t.notLinked);
   ctx.err(ctx.t.notLinkedInit);
   // init kertoo itse perumisen ("Peruttu."), joten tässä ei toista viestiä: null = push päättyy paluukoodiin 1.

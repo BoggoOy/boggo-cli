@@ -36,6 +36,12 @@ export const CMD = {
     kinds: { palvelin: "palvelin", tietokanta: "tietokanta" },
     states: { valmis: "valmis", luodaan: "luodaan", virhe: "virhe" },
     pickOrg: "Mihin organisaatioon?",
+    // Portaali vastasi eri organisaation tiedoilla kuin pyydettiin (otsake X-Cli-Organisaatio ei mennyt perille): ei jatketa.
+    orgNotApplied: (wanted, got) =>
+      `Boggo Cloud vastasi organisaation ${got} tiedoilla, vaikka pyysit organisaatiota ${wanted}. Mitään ei muutettu. Yritä myöhemmin uudelleen; jos virhe toistuu, ota yhteyttä tukeen.`,
+    orgDenied: (org) => `Et kuulu organisaatioon ${org} tai sitä ei ole. Katso organisaatiosi: boggo whoami`,
+    queueFull: "Organisaatiollasi on jo kolme julkaisua kesken. Odota, että edelliset julkaisut valmistuvat, ja yritä uudelleen.",
+    notDeployable: { tietokanta: "tietokanta", ei_julkaisuputkea: "ei julkaisuputkea", boggo_yllapitaa: "Boggo julkaisee", ei_julkaistava: "ei julkaistava" },
     noProjects: "Organisaatiossa ei ole vielä projekteja. Luo ensimmäinen: boggo init",
     linked: (name) => `Kansio yhdistetty projektiin ${name}.`,
     gitignoreAdded: "Kansio .boggo lisättiin tiedostoon .gitignore.",
@@ -136,6 +142,11 @@ export const CMD = {
     kinds: { palvelin: "server", tietokanta: "database" },
     states: { valmis: "ready", luodaan: "creating", virhe: "error" },
     pickOrg: "Which organization?",
+    orgNotApplied: (wanted, got) =>
+      `Boggo Cloud answered with the data of organization ${got}, although you asked for ${wanted}. Nothing was changed. Try again later; if it keeps happening, contact support.`,
+    orgDenied: (org) => `You are not a member of organization ${org}, or it does not exist. See your organizations: boggo whoami`,
+    queueFull: "Your organization already has three deployments in progress. Wait for them to finish and try again.",
+    notDeployable: { tietokanta: "database", ei_julkaisuputkea: "no deploy pipeline", boggo_yllapitaa: "deployed by Boggo", ei_julkaistava: "not deployable" },
     noProjects: "The organization has no projects yet. Create the first one: boggo init",
     linked: (name) => `Folder linked to project ${name}.`,
     gitignoreAdded: "Added the folder .boggo to .gitignore.",
