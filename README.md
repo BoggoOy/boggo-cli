@@ -29,7 +29,8 @@ Tai ilman asennusta: `npx boggo help`. Vaatii Node.js 18:n tai uudemman.
 | `boggo --version` | Versio (myös `-v`) | toimii |
 | `boggo config language [fi\|en]` | Vaihda kieli | toimii |
 | `boggo login`, `logout`, `whoami` | Kirjautuminen selaimella, uloskirjautuminen, kirjautunut käyttäjä | toimii |
-| `boggo init` | Luo projekti tästä kansiosta (tunnistaa sovelluksen, kysyy nimen, käytön ja koon) | toimii |
+| `boggo init` | Luo projekti tästä kansiosta (tunnistaa sovelluksen, kysyy nimen, käytön ja koon) ja kirjoittaa `BOGGO.md`:n | toimii |
+| `boggo guide` | Julkaisun säännöt tekoälytyökaluille (Claude, Cursor, Lovable); `boggo guide > BOGGO.md` | toimii, kun Boggo Cloud antaa ohjeen |
 | `boggo projects`, `link`, `open` | Projektit, kansion yhdistäminen projektiin, projektin avaus selaimessa | toimii |
 | `boggo push` | Rakenna ja tarkista julkaisematta | toimii |
 | `boggo push --prod` | Rakenna ja julkaise tuotantoon | toimii |
@@ -75,7 +76,7 @@ vaiheen elävänä rivinä; CI:ssä ja putkessa tulostuu tavalliset rivit.
 
 Boggo Cloud command-line tool. Install with `npm i -g boggo` (Node.js 18 or newer) and run `boggo help`. Create and deploy a
 project: `boggo login`, then in your project folder `boggo init` and `boggo push --prod` (without `--prod` it only builds; `boggo promote` then deploys that build without rebuilding). Also
-`whoami`, `projects`, `link`, `open` and `logout`; `env pull`, `env ls` and `logs` are coming soon. In CI set `BOGGO_TOKEN`; `boggo push`
+`whoami`, `projects`, `link`, `open`, `logout` and `guide` (deployment rules for AI tools; `boggo init` writes them to `BOGGO.md`); `env pull`, `env ls` and `logs` are coming soon. In CI set `BOGGO_TOKEN`; `boggo push`
 exits with 0 only when the build or deployment succeeded.
 
 On first use in a terminal, the tool asks for your language and saves it in `~/.boggo/config.json`. Change it with

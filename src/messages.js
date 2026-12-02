@@ -115,6 +115,7 @@ export const GROUPS = [
       { cmd: "projects", topic: "projects", coming: false, fi: "Listaa organisaation projektit", en: "List your organization's projects" },
       { cmd: "link", topic: "link", coming: false, fi: "Yhdistä kansio projektiin", en: "Link this folder to a project" },
       { cmd: "open", topic: "open", coming: false, fi: "Avaa projekti selaimessa", en: "Open the project in your browser" },
+      { cmd: "guide", topic: "guide", coming: false, fi: "Julkaisun säännöt tekoälylle (BOGGO.md)", en: "Deployment rules for AI tools (BOGGO.md)" },
     ],
   },
   {
@@ -450,6 +451,35 @@ export const COMMANDS = {
       examples: [
         ["boggo open", "Open the site"],
         ["boggo open --portal", "Open the project in the portal"],
+      ],
+    },
+  },
+  guide: {
+    coming: false,
+    fi: {
+      usage: "boggo guide",
+      description: [
+        "Tulostaa Boggo Cloudin julkaisun säännöt tekoälytyökaluille (Claude, Cursor, Lovable, v0): portti, tarkistusosoite,",
+        "ympäristömuuttujat, tietokanta ja migraatiot. boggo init kirjoittaa saman ohjeen projektiin tiedostoksi BOGGO.md.",
+        "Ohje on myös osoitteessa https://cloud.boggo.fi/boggo.md.",
+      ],
+      options: [],
+      examples: [
+        ["boggo guide", "Näytä ohje"],
+        ["boggo guide > BOGGO.md", "Tallenna ohje projektiin"],
+      ],
+    },
+    en: {
+      usage: "boggo guide",
+      description: [
+        "Prints Boggo Cloud's deployment rules for AI tools (Claude, Cursor, Lovable, v0): port, health check, environment",
+        "variables, database and migrations. boggo init writes the same guide into the project as BOGGO.md.",
+        "The guide is also at https://cloud.boggo.fi/boggo.md.",
+      ],
+      options: [],
+      examples: [
+        ["boggo guide", "Show the guide"],
+        ["boggo guide > BOGGO.md", "Save the guide in the project"],
       ],
     },
   },

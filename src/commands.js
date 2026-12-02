@@ -9,6 +9,7 @@ import { SITE_URL } from "./messages.js";
 import { highlight, painter, safe } from "./paint.js";
 import { readLink, saveLink, suggestName } from "./link.js";
 import { collect, packEntries, sizeText, UPLOAD_MAX_BYTES } from "./pack.js";
+import { addPointer, fetchGuide, pointerTarget, writeGuide } from "./guide.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -140,6 +141,8 @@ export async function runCommand(ctx, command) {
         return await promote(ctx);
       case "open":
         return await open(ctx);
+      case "guide":
+        return await guide(ctx);
       default:
         throw new UserError(ctx.t.unknown(command));
     }
@@ -388,6 +391,7 @@ async function init(ctx) {
   const existing = readLink(ctx.cwd);
   if (existing && !ctx.args.force) {
     ctx.out(t.alreadyLinked(ctx.o.bold(existing.projekti)));
+    await installGuide(ctx);
     ctx.gap();
     ctx.out(t.nextPush);
     return 0;
@@ -401,7 +405,7 @@ async function init(ctx) {
   const deployable = list.projektit.filter((p) => p.julkaistava);
   if (!ctx.args.name && !ctx.args.yes && ctx.interactive && deployable.length) {
     const i = await ctx.choose(t.newOrExisting, [t.newProject, t.existingProject], 0);
-    if (i === 1) return linkTo(ctx, org, deployable);
+    if (i === 1) return linkTo(ctx, org, deployable, { guide: true });
   }
 
   // Nimi: --name, kysymys tai kansion nimi; varattu nimi ei koskaan muutu hiljaa (portaalin sääntö).
@@ -440,6 +444,7 @@ async function init(ctx) {
   const { data: created } = await ctx.api("POST", "/api/cli/projektit", { org, body: { nimi: name, koko: size, kaytto: use }, timeoutMs: 300_000 });
   done(ctx, t.created(created.nimi, created.osoite));
   saveAndTell(ctx, org, { nimi: created.nimi, vmid: created.vmid });
+  await installGuide(ctx);
   ctx.gap();
   ctx.out(t.nextPush);
   return 0;
@@ -448,7 +453,7 @@ async function init(ctx) {
 const normalizeUse = (v) => ({ verkkosivu: "verkkosivu", site: "verkkosivu", web: "verkkosivu", rajapinta: "rajapinta", api: "rajapinta" })[String(v).toLowerCase()] ?? null;
 const normalizeSize = (v) => ({ pieni: "pieni", small: "pieni", perus: "perus", basic: "perus", iso: "iso", large: "iso" })[String(v).toLowerCase()] ?? null;
 
-async function linkTo(ctx, org, deployable) {
+async function linkTo(ctx, org, deployable, { guide = false } = {}) {
   const { t } = ctx;
   let p;
   if (ctx.args.project) {
@@ -460,8 +465,43 @@ async function linkTo(ctx, org, deployable) {
     p = deployable[await ctx.choose(t.pickProject, deployable.map((x) => `${x.nimi}${x.osoite ? ` · ${x.osoite}` : ""}`), 0)];
   }
   saveAndTell(ctx, org, p);
+  if (guide) await installGuide(ctx);
   ctx.gap();
   ctx.out(t.nextPush);
+  return 0;
+}
+
+// Boggo-ohje tekoälylle BOGGO.md:ksi (guide.js). Ei koskaan kaada initiä: verkko- tai portaalivirhe on vain huomautus.
+// Viittaus AGENTS.md:hen tai CLAUDE.md:hen vain kysymällä (Donin linjaus 2.12.2026: ei hiljaa käyttäjän tiedostoihin).
+async function installGuide(ctx) {
+  const { t } = ctx;
+  let text = null;
+  try {
+    text = await fetchGuide(ctx.portal, ctx.fetch);
+  } catch {
+    text = null;
+  }
+  if (!text) {
+    warn(ctx, t.guideFailed);
+    return;
+  }
+  const result = writeGuide(ctx.cwd, text);
+  if (result === "luotu") ctx.out(ctx.o.dim(t.guideCreated));
+  else if (result === "paivitetty") ctx.out(ctx.o.dim(t.guideUpdated));
+  else if (result === "oma") warn(ctx, t.guideOwn);
+  const target = pointerTarget(ctx.cwd);
+  if (!target) return;
+  if (ctx.interactive && !ctx.args.yes && (await ctx.confirm(t.askPointer(target)))) {
+    addPointer(ctx.cwd, target, t.pointerText);
+    ctx.out(ctx.o.dim(t.pointerAdded(target)));
+  } else if (!ctx.interactive || ctx.args.yes) ctx.out(ctx.o.dim(t.pointerHint(target)));
+}
+
+// boggo guide: ohje tulosteeseen (ei kirjautumista), esim. boggo guide > BOGGO.md.
+async function guide(ctx) {
+  const text = await fetchGuide(ctx.portal, ctx.fetch).catch(() => null);
+  if (!text) throw new UserError(ctx.t.guideUnavailable(ctx.portal));
+  ctx.io.stdout.write(text);
   return 0;
 }
 

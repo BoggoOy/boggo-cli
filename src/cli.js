@@ -152,7 +152,7 @@ function fail(io, message) {
 }
 
 // Komennot, jotka puhuvat Boggo Cloudin kanssa (src/commands.js).
-const LIVE_COMMANDS = ["login", "logout", "whoami", "projects", "init", "link", "push", "promote", "open"];
+const LIVE_COMMANDS = ["login", "logout", "whoami", "projects", "init", "link", "push", "promote", "open", "guide"];
 // Valinnat: arvolliset ja kytkimet (options-olion nimi).
 const VALUE_OPTIONS = { "--project": "project", "--org": "org", "--name": "name", "--size": "size", "--use": "use" };
 const BOOLEAN_OPTIONS = { "--prod": "prod", "--yes": "yes", "-y": "yes", "--json": "json", "--portal": "portal", "--force": "force" };

@@ -23,7 +23,9 @@ function sink() {
 // kaytto: tunnistuksen ehdottama käyttö (oletus verkkosivu), orgs: organisaatiot, upload(n): oma vastaus paketin lähetykseen
 // (Response, heitetty virhe tai undefined = tavallinen), projects: valmiit projektit, orgLost: organisaatio-otsake ei mene
 // perille (portaali vastaa aina oletusorganisaatiolla boggo, kuten tuotannossa 29.11.2026).
-function fakePortal({ fail, follow, kaytto = "verkkosivu", orgs, upload, projects: initial = [], orgLost = false } = {}) {
+const GUIDE = "<!-- Boggo-ohje v1, https://portaali.test/boggo.md -->\n# Julkaisu Boggo Cloudissa\n\nKuuntele porttia PORT.\n";
+
+function fakePortal({ fail, follow, kaytto = "verkkosivu", orgs, upload, projects: initial = [], orgLost = false, guide = GUIDE } = {}) {
   const calls = [];
   let polls = 0;
   let reads = 0;
@@ -36,6 +38,8 @@ function fakePortal({ fail, follow, kaytto = "verkkosivu", orgs, upload, project
     calls.push({ method: init.method, path: u.pathname, search: u.search, auth, org: init.headers?.["X-Cli-Organisaatio"], body: init.body });
     const p = u.pathname;
     const org = (!orgLost && init.headers?.["X-Cli-Organisaatio"]) || "boggo";
+    // Boggo-ohje tekoälylle: julkinen, ei tunnusta (guide null = vanha portaali ilman ohjetta).
+    if (p === "/boggo.md") return guide === null ? json(404, { error: "ei löydy" }) : new Response(guide, { status: 200, headers: { "content-type": "text/markdown" } });
     if (p === "/api/cli/laite")
       return json(201, { laitekoodi: "l".repeat(43), kayttajakoodi: "KHTR-4MXA", osoite: "https://portaali.test/cli?koodi=KHTR-4MXA", voimassa_s: 600, valit_s: 2 });
     if (p === "/api/cli/laite/tunnus") return ++polls < 2 ? json(202, { tila: "odottaa" }) : json(200, { tunnus: TOKEN, kayttaja: { sahkoposti: "don@example.com" } });
@@ -812,4 +816,76 @@ test("org: portaalin syyt organisaatio (403/400) ja jono_taynna (429) omilla tek
   assert.equal(r.code, 1);
   assert.ok(r.err.includes("Odota, että edelliset julkaisut valmistuvat"), r.err);
   assert.equal(full.calls.filter((c) => c.path === "/api/cli/projektit/1234/julkaisut").length, 1, "ei uudelleenyritystä");
+});
+
+test("init kirjoittaa BOGGO.md:n portaalista; uusi init päivittää vain Boggon oman, ei käyttäjän tiedostoa", async () => {
+  const portal = fakePortal();
+  const home = mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const cwd = project();
+  const r = await run(["init", "--name", "kauppa", "--yes"], { home, cwd, portal, env: CI });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(readFileSync(join(cwd, "BOGGO.md"), "utf8"), GUIDE);
+  assert.match(r.out, /BOGGO\.md luotu/);
+  const ask = portal.calls.find((c) => c.path === "/boggo.md");
+  assert.equal(ask.auth, undefined, "ohje haetaan ilman tunnusta");
+
+  // Vanha versio päivittyy uudella initillä (kansio on jo yhdistetty).
+  writeFileSync(join(cwd, "BOGGO.md"), "<!-- Boggo-ohje v0 -->\nvanha\n");
+  const again = await run(["init"], { home, cwd, portal, env: CI });
+  assert.equal(again.code, 0, again.err);
+  assert.match(again.out, /BOGGO\.md päivitetty/);
+  assert.equal(readFileSync(join(cwd, "BOGGO.md"), "utf8"), GUIDE);
+
+  // Käyttäjän oma BOGGO.md ei muutu.
+  writeFileSync(join(cwd, "BOGGO.md"), "# Oma ohjeeni\n");
+  const own = await run(["init"], { home, cwd, portal, env: CI });
+  assert.equal(own.code, 0);
+  assert.match(own.err, /oma BOGGO\.md/);
+  assert.equal(readFileSync(join(cwd, "BOGGO.md"), "utf8"), "# Oma ohjeeni\n");
+});
+
+test("init: portaali ilman ohjetta ei kaada initiä; AGENTS.md:hen ei kosketa ilman kysymystä", async () => {
+  const portal = fakePortal({ guide: null });
+  const home = mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const cwd = project();
+  writeFileSync(join(cwd, "AGENTS.md"), "# Agentit\n");
+  const r = await run(["init", "--name", "kauppa", "--yes"], { home, cwd, portal, env: CI });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.err, /ohjetta tekoälylle ei saatu haettua/);
+  assert.throws(() => statSync(join(cwd, "BOGGO.md")));
+
+  const withGuide = fakePortal();
+  const yes = await run(["init", "--yes"], { home, cwd, portal: withGuide, env: CI });
+  assert.equal(yes.code, 0, yes.err);
+  assert.match(yes.out, /Vinkki: lisää tiedostoon AGENTS\.md/);
+  assert.equal(readFileSync(join(cwd, "AGENTS.md"), "utf8"), "# Agentit\n", "--yes ei muuta käyttäjän tiedostoa");
+});
+
+test("init päätteessä: viittaus AGENTS.md:hen vain hyväksynnällä, kerran", async () => {
+  const portal = fakePortal();
+  const home = mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const cwd = project();
+  writeFileSync(join(cwd, "CLAUDE.md"), "# Ohjeet\n");
+  assert.equal((await run(["login"], { home, cwd, portal })).code, 0);
+  assert.equal((await run(["init", "--name", "kauppa", "--yes"], { home, cwd, portal })).code, 0);
+  const r = await runTty(["init"], { home, cwd, portal, input: ["k"] });
+  assert.equal(r.code, 0, r.err);
+  const claude = readFileSync(join(cwd, "CLAUDE.md"), "utf8");
+  assert.match(claude, /^# Ohjeet\n\n## Julkaisu Boggo Cloudissa\n\nJulkaisun säännöt ovat tiedostossa \[BOGGO\.md\]\(BOGGO\.md\)/);
+  const second = await runTty(["init"], { home, cwd, portal, input: [] });
+  assert.equal(second.code, 0, second.err);
+  assert.equal(readFileSync(join(cwd, "CLAUDE.md"), "utf8"), claude, "ei toista kertaa");
+});
+
+test("boggo guide tulostaa ohjeen ilman kirjautumista; vanha portaali = selkeä virhe", async () => {
+  const home = mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const cwd = mkdtempSync(join(tmpdir(), "boggo-tyhja-"));
+  const r = await run(["guide"], { home, cwd, portal: fakePortal() });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out, GUIDE);
+  const old = await run(["guide"], { home, cwd, portal: fakePortal({ guide: null }) });
+  assert.equal(old.code, 1);
+  assert.match(old.err, /ei vielä anna ohjetta tekoälylle/);
+  const help = await run(["help", "guide"], { home, cwd, portal: fakePortal() });
+  assert.match(help.out, /boggo guide > BOGGO\.md/);
 });
