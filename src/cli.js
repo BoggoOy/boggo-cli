@@ -20,9 +20,11 @@ export async function main({
   fetch: fetchImpl = globalThis.fetch,
   sleep,
   now,
+  signal,
 } = {}) {
   const args = parseArgs(argv);
-  const io = { env, stdout, stderr, stdin, home, cwd, fetch: fetchImpl, sleep, now };
+  // signal: lopetuspyyntö pitkään käynnissä olevalle komennolle (boggo db tunnel; testit), Ctrl+C:n lisäksi.
+  const io = { env, stdout, stderr, stdin, home, cwd, fetch: fetchImpl, sleep, now, signal };
 
   // Versio ei tarvitse kieltä, joten se ei koskaan kysy mitään (skriptit ajavat sitä).
   if (args.version) {
@@ -91,7 +93,13 @@ function run(io, args, command, rest, language) {
   if (args.badOption) return fail(io, t.unknownOption(args.badOption));
   if (args.missingValue) return fail(io, t.optionNeedsValue(args.missingValue));
   // Komennon omat argumentit (boggo promote <numero>) positionals-kenttään.
-  if (LIVE_COMMANDS.includes(command)) return runCommand(context(io, language.lang, { ...args.options, positionals: rest }, VERSION), command);
+  // boggo db ilman alikomentoa: ohje.
+  if (command === "db" && rest.length === 0) {
+    io.stdout.write(commandHelp(language.lang, "db", out));
+    return 0;
+  }
+  if (LIVE_COMMANDS.includes(command))
+    return runCommand(context(io, language.lang, { ...args.options, positionals: rest, passthrough: args.passthrough }, VERSION), command);
 
   return fail(io, t.unknownCommand(command));
 }
@@ -152,17 +160,28 @@ function fail(io, message) {
 }
 
 // Komennot, jotka puhuvat Boggo Cloudin kanssa (src/commands.js).
-const LIVE_COMMANDS = ["login", "logout", "whoami", "projects", "init", "link", "push", "promote", "open", "guide"];
+const LIVE_COMMANDS = ["login", "logout", "whoami", "projects", "init", "link", "push", "promote", "open", "guide", "db"];
 // Valinnat: arvolliset ja kytkimet (options-olion nimi).
-const VALUE_OPTIONS = { "--project": "project", "--org": "org", "--name": "name", "--size": "size", "--use": "use" };
-const BOOLEAN_OPTIONS = { "--prod": "prod", "--yes": "yes", "-y": "yes", "--json": "json", "--portal": "portal", "--force": "force" };
+const VALUE_OPTIONS = { "--project": "project", "--org": "org", "--name": "name", "--size": "size", "--use": "use", "--port": "port" };
+const BOOLEAN_OPTIONS = {
+  "--prod": "prod",
+  "--yes": "yes",
+  "-y": "yes",
+  "--json": "json",
+  "--portal": "portal",
+  "--force": "force",
+  "--dry-run": "dryRun",
+  "--show-password": "showPassword",
+};
 
 export function parseArgs(argv) {
-  const args = { positionals: [], flags: [], options: {}, help: false, version: false, lang: undefined, langMissing: false, badOption: null, missingValue: null };
+  const args = { positionals: [], flags: [], options: {}, help: false, version: false, lang: undefined, langMissing: false, badOption: null, missingValue: null, passthrough: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    // Kahden viivan jälkeen kaikki on argumentteja. passthrough: ne erikseen (boggo db run <nimi> -- <komento>).
     if (arg === "--") {
-      args.positionals.push(...argv.slice(i + 1));
+      args.passthrough = argv.slice(i + 1);
+      args.positionals.push(...args.passthrough);
       break;
     }
     if (arg === "-h" || arg === "--help") args.help = true;

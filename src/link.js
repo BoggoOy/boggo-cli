@@ -1,4 +1,5 @@
-// Kansion yhteys projektiin: .boggo/projekti.json (organisaatio, projekti, vmid, portaali). Kansio .boggo lisätään .gitignoreen.
+// Kansion yhteys projektiin (.boggo/projekti.json: organisaatio, projekti, vmid, portaali) ja tietokantoihin
+// (.boggo/tietokannat.json). Kansio .boggo lisätään .gitignoreen.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -15,9 +16,34 @@ export function readLink(dir) {
 
 // Tallentaa yhteyden ja lisää .boggo-kansion .gitignoreen (jos repossa on .gitignore tai .git). true = .gitignore päivitettiin.
 export function saveLink(dir, link) {
+  return writeBoggo(dir, "projekti.json", link);
+}
+
+// Kansion tietokannat (boggo db link): .boggo/tietokannat.json { organisaatio, portaali, tietokannat: [{ nimi, vmid }] }.
+// Erillään projektista, koska kansio (esim. migraatioiden repo) voi olla yhdistetty tietokantaan ilman projektia.
+const dbFile = (dir) => join(dir, ".boggo", "tietokannat.json");
+
+export function readDbLink(dir) {
+  try {
+    const v = JSON.parse(readFileSync(dbFile(dir), "utf8"));
+    if (!v || !Array.isArray(v.tietokannat)) return null;
+    return { ...v, tietokannat: v.tietokannat.filter((d) => typeof d?.nimi === "string" && Number.isInteger(d?.vmid)) };
+  } catch {
+    return null;
+  }
+}
+
+export function saveDbLink(dir, link) {
+  return writeBoggo(dir, "tietokannat.json", link);
+}
+
+function writeBoggo(dir, name, value) {
   mkdirSync(join(dir, ".boggo"), { recursive: true });
-  writeFileSync(file(dir), JSON.stringify(link, null, 2) + "\n");
-  writeFileSync(join(dir, ".boggo", "README.txt"), "Boggo CLI: tämä kansio yhdistää projektin Boggo Cloudiin (boggo link). Ei kuulu versionhallintaan.\n");
+  writeFileSync(join(dir, ".boggo", name), JSON.stringify(value, null, 2) + "\n");
+  writeFileSync(
+    join(dir, ".boggo", "README.txt"),
+    "Boggo CLI: tämä kansio yhdistää projektin tai tietokannan Boggo Cloudiin (boggo link, boggo db link). Ei kuulu versionhallintaan.\n",
+  );
   let text = null;
   try {
     text = readFileSync(join(dir, ".gitignore"), "utf8");

@@ -25,6 +25,7 @@ export const TEXT = {
       projects: "Projektit",
       deploy: "Julkaisu",
       env: "Ympäristömuuttujat",
+      db: "Tietokannat",
       other: "Muut",
     },
     globalOptions: [
@@ -69,6 +70,7 @@ export const TEXT = {
       projects: "Projects",
       deploy: "Deploy",
       env: "Environment variables",
+      db: "Databases",
       other: "Other",
     },
     globalOptions: [
@@ -132,6 +134,16 @@ export const GROUPS = [
     rows: [
       { cmd: "env pull", topic: "env", coming: true, fi: "Hae muuttujat tiedostoon .env.local", en: "Download variables to .env.local" },
       { cmd: "env ls", topic: "env", coming: true, fi: "Listaa muuttujat", en: "List variables" },
+    ],
+  },
+  {
+    id: "db",
+    rows: [
+      { cmd: "db ls", topic: "db", coming: false, fi: "Listaa organisaation tietokannat", en: "List your organization's databases" },
+      { cmd: "db link", topic: "db", coming: false, fi: "Yhdistä kansio tietokantaan (myös useampaan)", en: "Link this folder to a database (or several)" },
+      { cmd: "db tunnel", topic: "db", coming: false, fi: "Yhteys tietokantaan koneeltasi (Ctrl+C sulkee)", en: "Connect to a database from your machine (Ctrl+C closes)" },
+      { cmd: "db run -- <command>", topic: "db", coming: false, fi: "Aja komento tietokantaa vasten, esim. migraatiot", en: "Run a command against a database, e.g. migrations" },
+      { cmd: "db push", topic: "db", coming: false, fi: "Aja GoBasen migraatiot (supabase/migrations)", en: "Run GoBase migrations (supabase/migrations)" },
     ],
   },
   {
@@ -451,6 +463,57 @@ export const COMMANDS = {
       examples: [
         ["boggo open", "Open the site"],
         ["boggo open --portal", "Open the project in the portal"],
+      ],
+    },
+  },
+  db: {
+    coming: false,
+    fi: {
+      usage: "boggo db <ls|link|tunnel|run|push> [name] [options] [-- <command>]",
+      description: [
+        "Yhteys organisaation tietokantaan omalta koneeltasi, esim. tuotannon migraatioihin. Tietokannan porttia ei avata",
+        "internetiin: CLI avaa koneellesi paikallisen portin, ja liikenne kulkee salattuna Boggo Cloudin tunnelin kautta.",
+        "Jokainen yhteys saa oman tietokantakäyttäjän, joka vanhenee itsestään. Salasana annetaan ohjelmille vain",
+        "ympäristömuuttujissa (DATABASE_URL, PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE).",
+        "Kansio voi olla yhdistetty useampaan tietokantaan; anna silloin nimi.",
+      ],
+      options: [
+        ["--port <number>", "db tunnel: paikallinen portti (oletus 54329)"],
+        ["--show-password", "db tunnel: näytä salasana (graafiset työkalut)"],
+        ["--dry-run", "db push: näytä ajettavat migraatiot ajamatta niitä"],
+        ["--yes", "Ohita vahvistus (CI)"],
+        ["--org <slug>", "Organisaatio, jos kuulut useampaan"],
+        ["--json", "db ls: koneluettava lista"],
+      ],
+      examples: [
+        ["boggo db link tiima-db", "Yhdistä kansio tietokantaan"],
+        ["boggo db push", "Aja supabase/migrations GoBaseen"],
+        ["boggo db run -- npx prisma migrate deploy", "Aja Prisman migraatiot"],
+        ["boggo db tunnel tiima-db", "Yhteys esim. psql:lle tai TablePlusille"],
+      ],
+    },
+    en: {
+      usage: "boggo db <ls|link|tunnel|run|push> [name] [options] [-- <command>]",
+      description: [
+        "Connect to your organization's database from your own machine, e.g. for production migrations. The database port",
+        "is not opened to the internet: the CLI opens a local port on your machine, and the traffic goes encrypted through",
+        "Boggo Cloud's tunnel. Each connection gets its own database user that expires by itself. The password is given",
+        "to programs only in environment variables (DATABASE_URL, PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE).",
+        "A folder can be linked to several databases; then give the name.",
+      ],
+      options: [
+        ["--port <number>", "db tunnel: local port (default 54329)"],
+        ["--show-password", "db tunnel: show the password (graphical tools)"],
+        ["--dry-run", "db push: show the migrations without running them"],
+        ["--yes", "Skip the confirmation (CI)"],
+        ["--org <slug>", "Organization, if you belong to several"],
+        ["--json", "db ls: machine-readable list"],
+      ],
+      examples: [
+        ["boggo db link tiima-db", "Link the folder to a database"],
+        ["boggo db push", "Run supabase/migrations against GoBase"],
+        ["boggo db run -- npx prisma migrate deploy", "Run Prisma migrations"],
+        ["boggo db tunnel tiima-db", "Connection for e.g. psql or TablePlus"],
       ],
     },
   },

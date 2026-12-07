@@ -333,12 +333,19 @@ test("argumenttien jäsennys", () => {
     langMissing: false,
     badOption: null,
     missingValue: null,
+    passthrough: [],
   });
   assert.deepEqual(parseArgs(["init", "--name=kauppa", "--size", "iso", "-y"]).options, { name: "kauppa", size: "iso", yes: true });
   assert.equal(parseArgs(["push", "--projekti"]).badOption, "--projekti");
   assert.equal(parseArgs(["push", "--project"]).missingValue, "--project");
   assert.equal(parseArgs(["-h"]).help, true);
   assert.deepEqual(parseArgs(["--", "--help"]).positionals, ["--help"]);
+  // boggo db run: oma nimi ennen kahta viivaa, komento valintoineen niiden jälkeen (ei jäsennetä CLI:n valinnoiksi).
+  const run = parseArgs(["db", "run", "kanta", "--yes", "--", "npx", "prisma", "migrate", "deploy", "--help"]);
+  assert.deepEqual(run.passthrough, ["npx", "prisma", "migrate", "deploy", "--help"]);
+  assert.equal(run.help, false);
+  assert.deepEqual(run.options, { yes: true });
+  assert.deepEqual(parseArgs(["db", "tunnel", "--port", "6000", "--show-password"]).options, { port: "6000", showPassword: true });
 });
 
 test("bin/boggo.js: paluukoodi ja tuloste oikeana prosessina", () => {

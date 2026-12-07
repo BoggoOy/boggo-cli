@@ -19,7 +19,7 @@ npm i -g boggo
 boggo help
 ```
 
-Tai ilman asennusta: `npx boggo help`. Vaatii Node.js 18:n tai uudemman.
+Tai ilman asennusta: `npx boggo help`. Vaatii Node.js 24:n tai uudemman (Donin päätös 7.12.2026: tuetut versiot 24 ja 26).
 
 ## Komennot
 
@@ -37,6 +37,8 @@ Tai ilman asennusta: `npx boggo help`. Vaatii Node.js 18:n tai uudemman.
 | `boggo promote [number]` | Julkaise rakennus tuotantoon rakentamatta uudelleen | toimii, kun Boggo Cloud ottaa sen käyttöön |
 | `boggo env pull`, `env ls` | Ympäristömuuttujat tiedostoon `.env.local`, muuttujien lista | tulossa |
 | `boggo logs` | Sovelluksen lokit | tulossa |
+| `boggo db ls`, `db link` | Organisaation tietokannat, kansion yhdistäminen yhteen tai useampaan tietokantaan | toimii, kun Boggo Cloud ottaa sen käyttöön |
+| `boggo db tunnel`, `db run -- <command>`, `db push` | Yhteys tietokantaan omalta koneelta, komento tietokantaa vasten (esim. migraatiot), GoBasen `supabase/migrations` | toimii, kun Boggo Cloud ottaa sen käyttöön |
 
 Paketista jäävät pois `.git`, `node_modules`, `.boggo`, `.env`-tiedostot (paitsi esimerkit), kehysten välimuistit (`.next` ym.),
 `.gitignoren` ja `.boggoignoren` tiedostot sekä yli 50 Mt:n tiedostot; raja 100 Mt pakattuna. Kirjautumistunnus on tiedostossa
@@ -56,6 +58,25 @@ Boggo Cloudiin ei saada yhteyttä 5 minuuttiin, seuranta loppuu paluukoodiin 1 (
 Tuleva komento kertoo olevansa tulossa ja päättyy paluukoodiin 1. Tuntematon komento: `Tuntematon komento: x. Katso boggo help.`
 ja paluukoodi 1.
 
+## Tietokannat
+
+`boggo db` avaa yhteyden organisaation tietokantaan omalta koneelta, esimerkiksi tuotannon migraatioita varten. Tietokannan
+porttia ei avata internetiin: CLI kuuntelee omalla koneella (vain `127.0.0.1`), ja liikenne kulkee salattuna (`wss://`) Boggo
+Cloudin tunnelin kautta. Jokainen yhteys saa oman tietokantakäyttäjän, joka vanhenee itsestään.
+
+```
+boggo db link kanta                          # yhdistä kansio (useampi sallittu)
+boggo db push                                # GoBase: supabase/migrations (Supabase CLI)
+boggo db run -- npx prisma migrate deploy    # mikä tahansa työkalu, joka lukee DATABASE_URLin
+boggo db tunnel kanta                        # psql, TablePlus ym.; Ctrl+C sulkee
+```
+
+Salasana annetaan ohjelmille vain ympäristömuuttujissa (`DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`,
+`PGDATABASE`), ei komentoriville. Kirjoita `$DATABASE_URL` komentoon vain komentotulkin sisällä, muuten oma päätteesi korvaa
+sen tyhjällä ennen kuin `boggo` käynnistyy: `boggo db run -- sh -c 'psql "$DATABASE_URL" -f korjaus.sql'`. Tuotantoon ajava
+komento kysyy päätteessä tietokannan nimen vahvistukseksi; CI:ssä anna `--yes`. Kun kansio on yhdistetty useampaan
+tietokantaan, anna nimi.
+
 ## Kieli
 
 Suomi ja englanti. Ensimmäisellä käyttökerralla päätteessä työkalu kysyy kielen ja tallentaa sen tiedostoon
@@ -74,7 +95,7 @@ vaiheen elävänä rivinä; CI:ssä ja putkessa tulostuu tavalliset rivit.
 
 ## English
 
-Boggo Cloud command-line tool. Install with `npm i -g boggo` (Node.js 18 or newer) and run `boggo help`. Create and deploy a
+Boggo Cloud command-line tool. Install with `npm i -g boggo` (Node.js 24 or newer) and run `boggo help`. Create and deploy a
 project: `boggo login`, then in your project folder `boggo init` and `boggo push --prod` (without `--prod` it only builds; `boggo promote` then deploys that build without rebuilding). Also
 `whoami`, `projects`, `link`, `open`, `logout` and `guide` (deployment rules for AI tools; `boggo init` writes them to `BOGGO.md`); `env pull`, `env ls` and `logs` are coming soon. In CI set `BOGGO_TOKEN`; `boggo push`
 exits with 0 only when the build or deployment succeeded.

@@ -10,6 +10,7 @@ import { highlight, painter, safe } from "./paint.js";
 import { readLink, saveLink, suggestName } from "./link.js";
 import { collect, packEntries, sizeText, UPLOAD_MAX_BYTES } from "./pack.js";
 import { addPointer, fetchGuide, pointerTarget, writeGuide } from "./guide.js";
+import { db } from "./db.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -117,7 +118,7 @@ export function context(io, lang, args, version) {
 }
 
 // Käyttäjälle näytettävä virhe ilman pinoa.
-class UserError extends Error {}
+export class UserError extends Error {}
 
 export async function runCommand(ctx, command) {
   ctx.gap();
@@ -143,6 +144,8 @@ export async function runCommand(ctx, command) {
         return await open(ctx);
       case "guide":
         return await guide(ctx);
+      case "db":
+        return await db(ctx);
       default:
         throw new UserError(ctx.t.unknown(command));
     }
@@ -161,10 +164,10 @@ export async function runCommand(ctx, command) {
   }
 }
 
-const warn = (ctx, text) => ctx.err(`${ctx.c.yellow(ctx.c.bold(ctx.t.warnMark))} ${text}`);
-const done = (ctx, text) => ctx.out(`${ctx.o.green("✓")} ${ctx.o.bold(text)}`);
+export const warn = (ctx, text) => ctx.err(`${ctx.c.yellow(ctx.c.bold(ctx.t.warnMark))} ${text}`);
+export const done = (ctx, text) => ctx.out(`${ctx.o.green("✓")} ${ctx.o.bold(text)}`);
 
-function requireLogin(ctx) {
+export function requireLogin(ctx) {
   if (ctx.login?.invalid) throw new UserError(ctx.t.tokenInvalid);
   if (!ctx.token) throw new UserError(ctx.t.notLoggedIn);
 }
@@ -284,7 +287,7 @@ async function orgCheck(ctx, org) {
 
 // Pyydetty organisaatio (--org tai kansion yhteys) on oltava se, jonka tiedoilla portaali vastasi. Muuten esim. init loisi projektin
 // väärään organisaatioon, jos portaali ei saa organisaatiota (29.11.2026: reuna poisti X-Boggo-Organisaatio-otsakkeen hiljaa).
-function sameOrg(ctx, wanted, got) {
+export function sameOrg(ctx, wanted, got) {
   if (!wanted || typeof got !== "string") return;
   if (got.toLowerCase() !== String(wanted).trim().toLowerCase()) throw new UserError(ctx.t.orgNotApplied(wanted, got));
 }
@@ -317,7 +320,7 @@ async function whoami(ctx) {
 // Organisaatio ja projektit
 
 // Organisaatio: --org, kansion yhteys, tai valinta, jos käyttäjä kuuluu useampaan.
-async function pickOrg(ctx) {
+export async function pickOrg(ctx) {
   if (ctx.args.org) return ctx.args.org;
   const linked = readLink(ctx.cwd);
   if (linked?.organisaatio) return linked.organisaatio;
