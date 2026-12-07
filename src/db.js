@@ -6,7 +6,7 @@
 //   db push     GoBase: Supabase CLI:n db push tunnelin kautta
 // Jokainen yhteys on portaalin luoma lyhytaikainen istunto (oma tietokantakäyttäjä, Ed25519-lippu tunnelille). Salasana pysyy
 // muistissa ja välitetään ohjelmille vain ympäristömuuttujissa; näytetään vain valinnalla --show-password.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError } from "./api.js";
@@ -280,7 +280,7 @@ async function dbTunnel(ctx, name) {
 // Ajaa komennon tunnelin auki ollessa. Ctrl+C menee päätteeltä komennolle itselleen; CLI odottaa sen loppumista ja sulkee tunnelin.
 // Paluukoodi on komennon oma. fill (vain db push): argumenttien {USER}, {PORT} ja {DB} täytetään istunnon tiedoilla, koska portti
 // tiedetään vasta tunnelin auettua. Käyttäjän omiin argumentteihin (db run) ei kosketa.
-async function runWithTunnel(ctx, org, d, template, { missing, fill = false } = {}) {
+async function runWithTunnel(ctx, org, d, template, { missing, fill = false, env = {} } = {}) {
   const tunnel = await connect(ctx, org, d, 0);
   const values = { "{USER}": enc(tunnel.session.kayttaja), "{PORT}": String(tunnel.port), "{DB}": enc(tunnel.session.tietokanta) };
   const argv = fill ? template.map((a) => a.replace(/\{(USER|PORT|DB)\}/g, (m) => values[m])) : template;
@@ -296,7 +296,7 @@ async function runWithTunnel(ctx, org, d, template, { missing, fill = false } = 
       const child = spawn(argv[0], argv.slice(1), {
         stdio: "inherit",
         cwd: ctx.cwd,
-        env: { ...ctx.io.env, ...connectionEnv(tunnel.session, tunnel.port) },
+        env: { ...ctx.io.env, ...env, ...connectionEnv(tunnel.session, tunnel.port) },
         shell: process.platform === "win32",
       });
       child.on("error", (e) => reject(e.code === "ENOENT" ? new UserError(missing ?? ctx.t.dbCommandNotFound(argv[0])) : e));
@@ -325,12 +325,39 @@ async function dbRun(ctx, name) {
 }
 
 // GoBase (Supabase-yhteensopiva): Supabase CLI:n db push kansion supabase/migrations-tiedostoilla. Osoite ilman salasanaa
-// komentorivillä; salasana PGPASSWORD-muuttujassa (Supabase CLI:n pgconn lukee sen).
+// komentorivillä; salasana PGPASSWORD-muuttujassa (Supabase CLI lukee sen; testattu 3.3.0:lla tunnelin läpi 7.12.2026).
+// Supabase CLI 3: --db-url on vanhentunut (poistuu versiossa 4), tilalle --remote=<osoite>. Versio 3 kysyy lisäksi oman
+// vahvistuksensa ja pysähtyy ilman päätettä; koska Boggo on jo vahvistanut kohteen (nimi tai --yes), annetaan SUPABASE_YES=1.
 async function dbPush(ctx, name) {
   const { org, d } = await target(ctx, name);
   if (d.tyyppi !== "gobase" && d.tyyppi !== "supabase") throw new UserError(ctx.t.dbPushOnlyGobase(d.nimi));
   if (!existsSync(join(ctx.cwd, "supabase", "migrations"))) throw new UserError(ctx.t.dbNoMigrations);
+  const major = supabaseMajor(ctx);
   await confirmProduction(ctx, d);
-  const argv = ["supabase", "db", "push", "--db-url", "postgresql://{USER}@127.0.0.1:{PORT}/{DB}", ...(ctx.args.dryRun ? ["--dry-run"] : [])];
-  return runWithTunnel(ctx, org, d, argv, { missing: ctx.t.dbSupabaseMissing, fill: true });
+  const url = "postgresql://{USER}@127.0.0.1:{PORT}/{DB}";
+  const argv = [
+    "supabase",
+    "db",
+    "push",
+    ...(major !== null && major < 3 ? ["--db-url", url] : [`--remote=${url}`]),
+    ...(ctx.args.dryRun ? ["--dry-run"] : []),
+  ];
+  return runWithTunnel(ctx, org, d, argv, { missing: ctx.t.dbSupabaseMissing, fill: true, env: { SUPABASE_YES: "1" } });
+}
+
+// Supabase CLI:n pääversio (supabase --version), ennen istunnon avaamista ja vahvistusta. Puuttuva CLI kerrotaan heti.
+// Tuntematon tuloste → null (käytetään uutta muotoa).
+function supabaseMajor(ctx) {
+  const r = spawnSync("supabase", ["--version"], {
+    cwd: ctx.cwd,
+    env: ctx.io.env,
+    encoding: "utf8",
+    timeout: 30_000,
+    shell: process.platform === "win32",
+  });
+  if (r.error?.code === "ENOENT" || (process.platform === "win32" && r.status !== 0 && !r.stdout)) {
+    throw new UserError(ctx.t.dbSupabaseMissing);
+  }
+  const m = /(\d+)\.\d+\.\d+/.exec(`${r.stdout ?? ""}`);
+  return m ? Number(m[1]) : null;
 }

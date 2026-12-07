@@ -156,7 +156,7 @@ export const CMD = {
     dbCommandNotFound: (cmd) => `Komentoa ${cmd} ei löydy. Tarkista, että se on asennettu ja polussa (PATH).`,
     dbPushOnlyGobase: (name) => `boggo db push on GoBase-tietokannoille, ja ${name} on PostgreSQL. Aja oma migraatiotyökalusi: boggo db run ${name} -- <command>`,
     dbNoMigrations: "Kansiossa ei ole supabase/migrations-kansiota. Aja boggo db push projektin juuressa.",
-    dbSupabaseMissing: "Supabase CLI puuttuu. Asenna se (https://supabase.com/docs/guides/cli) tai aja: boggo db run <name> -- sh -c 'npx supabase db push --db-url \"$DATABASE_URL\"'",
+    dbSupabaseMissing: "Supabase CLI puuttuu. Asenna se (https://supabase.com/docs/guides/cli) tai aja: boggo db run <name> -- sh -c 'npx supabase db push --yes --remote=\"postgresql://$PGUSER@$PGHOST:$PGPORT/$PGDATABASE\"' (salasana PGPASSWORD-muuttujasta)",
     tunnelClosed: {
       4001: "Tunneli hylkäsi yhteyden, koska lippu ei kelpaa. Avaa yhteys uudelleen.",
       4003: "Tähän tietokantaan ei saa avata tunnelia.",
@@ -321,7 +321,7 @@ export const CMD = {
     dbCommandNotFound: (cmd) => `Command ${cmd} not found. Check that it is installed and on your PATH.`,
     dbPushOnlyGobase: (name) => `boggo db push is for GoBase databases, and ${name} is PostgreSQL. Run your own migration tool: boggo db run ${name} -- <command>`,
     dbNoMigrations: "The folder has no supabase/migrations folder. Run boggo db push in the project root.",
-    dbSupabaseMissing: "Supabase CLI is missing. Install it (https://supabase.com/docs/guides/cli) or run: boggo db run <name> -- sh -c 'npx supabase db push --db-url \"$DATABASE_URL\"'",
+    dbSupabaseMissing: "Supabase CLI is missing. Install it (https://supabase.com/docs/guides/cli) or run: boggo db run <name> -- sh -c 'npx supabase db push --yes --remote=\"postgresql://$PGUSER@$PGHOST:$PGPORT/$PGDATABASE\"' (password from PGPASSWORD)",
     tunnelClosed: {
       4001: "The tunnel refused the connection because the ticket is not valid. Open the connection again.",
       4003: "You may not open a tunnel to this database.",

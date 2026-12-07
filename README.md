@@ -72,8 +72,10 @@ boggo db tunnel kanta                        # psql, TablePlus ym.; Ctrl+C sulke
 ```
 
 Salasana annetaan ohjelmille vain ympäristömuuttujissa (`DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`,
-`PGDATABASE`), ei komentoriville. Kirjoita `$DATABASE_URL` komentoon vain komentotulkin sisällä, muuten oma päätteesi korvaa
-sen tyhjällä ennen kuin `boggo` käynnistyy: `boggo db run -- sh -c 'psql "$DATABASE_URL" -f korjaus.sql'`. Tuotantoon ajava
+`PGDATABASE`), ei komentoriville. Useimmat työkalut lukevat ne itse: `boggo db run -- psql -f korjaus.sql`. Älä kirjoita
+`$DATABASE_URL` komentoon: oma päätteesi korvaa sen tyhjällä ennen kuin `boggo` käynnistyy, ja komentotulkin sisällä
+(`sh -c`) salasana päätyisi komentoriville, jonka koneen muut käyttäjät näkevät. `boggo db push` tarvitsee Supabase CLI:n
+(versio 3 tai uudempi suositeltu; versio 2 toimii myös). Tuotantoon ajava
 komento kysyy päätteessä tietokannan nimen vahvistukseksi; CI:ssä anna `--yes`. Kun kansio on yhdistetty useampaan
 tietokantaan, anna nimi.
 

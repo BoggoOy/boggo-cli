@@ -458,23 +458,31 @@ test("db push: GoBase ja supabase/migrations, salasana ei komentorivillä, Supab
   assert.equal(missing.code, 1);
   assert.ok(missing.err.includes("Supabase CLI puuttuu"), missing.err);
 
-  // Vale-supabase: tarkistaa argumentit (osoite ilman salasanaa, --dry-run) ja PGPASSWORDin.
+  // Vale-supabase: --version kertoo version (VALE_VERSIO); push tarkistaa argumentit (osoite ilman salasanaa, --dry-run),
+  // PGPASSWORDin ja SUPABASE_YES=1:n. Versio 3: --remote=<osoite>, versio 2: --db-url <osoite>.
   const bin = mkdtempSync(join(tmpdir(), "bin-"));
   const fake = join(bin, "supabase");
   writeFileSync(
     fake,
     `#!${process.execPath}
 const a = process.argv.slice(2);
-if (a.slice(0, 3).join(" ") !== "db push --db-url") process.exit(11);
-if (!/^postgresql:\\/\\/boggo_cli_abc@127\\.0\\.0\\.1:\\d+\\/postgres$/.test(a[3])) process.exit(12);
-if (a[4] !== "--dry-run") process.exit(13);
+if (a[0] === "--version") { console.log(process.env.VALE_VERSIO); process.exit(0); }
+const url = /^postgresql:\\/\\/boggo_cli_abc@127\\.0\\.0\\.1:\\d+\\/postgres$/;
+const v3 = !process.env.VALE_VERSIO.startsWith("2.");
+if (a.slice(0, 2).join(" ") !== "db push") process.exit(11);
+if (v3 ? !(a[2].startsWith("--remote=") && url.test(a[2].slice(9))) : !(a[2] === "--db-url" && url.test(a[3]))) process.exit(12);
+if (a[v3 ? 3 : 4] !== "--dry-run" || a.length !== (v3 ? 4 : 5)) process.exit(13);
 if (process.env.PGPASSWORD !== ${JSON.stringify(SECRET)}) process.exit(14);
 if (a.join(" ").includes(${JSON.stringify(SECRET)})) process.exit(15);
+if (process.env.SUPABASE_YES !== "1") process.exit(16);
 `,
   );
   chmodSync(fake, 0o755);
-  const ok = await run(["db", "push", "--yes", "--dry-run"], { portal, cwd, env: { PATH: bin } });
-  assert.equal(ok.code, 0, ok.err);
+  for (const VALE_VERSIO of ["3.3.0", "2.40.7"]) {
+    const ok = await run(["db", "push", "--yes", "--dry-run"], { portal, cwd, env: { PATH: bin, VALE_VERSIO } });
+    assert.equal(ok.code, 0, `${VALE_VERSIO}: ${ok.err}`);
+    assert.ok(ok.err.includes(VALE_VERSIO.startsWith("3") ? "--remote=postgresql://" : "--db-url postgresql://"), ok.err);
+  }
   assert.ok(existsSync(fake));
   tunnel.close();
 });
