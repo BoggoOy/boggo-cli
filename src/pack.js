@@ -16,8 +16,24 @@ const ALWAYS_FILES = new Set([".DS_Store", "Thumbs.db"]);
 const ENV_EXAMPLES = new Set([".env.example", ".env.sample", ".env.template", ".env.local.example", ".env.dist"]);
 const isEnvFile = (name) => (name === ".env" || name.startsWith(".env.")) && !ENV_EXAMPLES.has(name);
 
-// Tunnistuksen tiedostot, jotka lähetetään portaalille (boggo init): samat kuin portaalin säännöissä.
-const DETECT_FILES = new Set(["package.json", "Dockerfile", "requirements.txt", "pyproject.toml"]);
+// Tunnistuksen tiedostot, jotka lähetetään portaalille (boggo init): samat kuin portaalin säännöissä (upload-rules.ts DETECT_FILES).
+// Staattisen sivuston tunnistus (9.12.2026, rakentajan sopimus 10.2) lukee lisäksi rakennuskomennon (netlify.toml, vercel.json),
+// Next.js:n output: "export" ja Nuxtin ssr: false (github-rules.ts STATIC_BUILD_CONFIGS).
+const DETECT_FILES = new Set([
+  "package.json",
+  "Dockerfile",
+  "requirements.txt",
+  "pyproject.toml",
+  "netlify.toml",
+  "vercel.json",
+  "next.config.js",
+  "next.config.mjs",
+  "next.config.ts",
+  "next.config.cjs",
+  "nuxt.config.ts",
+  "nuxt.config.js",
+  "nuxt.config.mjs",
+]);
 
 // ---------------------------------------------------------------------------------------------------------
 // .gitignore-säännöt (tavalliset muodot: kommentit, !, kansio/, /juuri, *, **, ?, [abc])

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { main, parseArgs, VERSION } from "../src/cli.js";
 import { localeLanguage, parseLanguage } from "../src/lang.js";
+import { collect } from "../src/pack.js";
 import { COMMANDS, GROUPS, LANGUAGE_PROMPT, TEXT } from "../src/messages.js";
 
 const BIN = fileURLToPath(new URL("../bin/boggo.js", import.meta.url));
@@ -359,4 +360,25 @@ test("suljettu putki ei kaada eikä tulosta pinoa", () => {
   const r = spawnSync("/bin/sh", ["-c", `for i in 1 2 3 4 5 6 7 8 9 10; do "${process.execPath}" "${BIN}" help; done | head -1`], { env, encoding: "utf8" });
   assert.equal(r.status, 0);
   assert.equal(r.stderr, "");
+});
+
+test("tunnistus: staattisen sivuston asetustiedostot mukaan (netlify.toml, vercel.json, next/nuxt), .env ei", () => {
+  const dir = mkdtempSync(join(tmpdir(), "boggo-tunnistus-"));
+  const files = {
+    "package.json": '{"scripts":{"build":"next build"}}',
+    "next.config.mjs": 'export default { output: "export" };',
+    "netlify.toml": '[build]\ncommand = "npm run build"\npublish = "dist"\n',
+    "web/vercel.json": '{"outputDirectory":"dist"}',
+    "web/nuxt.config.ts": "export default { ssr: false };",
+    ".env": "SALAINEN=1",
+    "a/b/c/d/netlify.toml": "[build]",
+    "README.md": "# sivu",
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  const { detect } = collect(dir);
+  assert.deepEqual(Object.keys(detect).sort(), ["netlify.toml", "next.config.mjs", "package.json", "web/nuxt.config.ts", "web/vercel.json"]);
+  assert.equal(detect["next.config.mjs"], files["next.config.mjs"]);
 });
