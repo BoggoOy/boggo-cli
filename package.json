@@ -1,6 +1,6 @@
 {
   "name": "boggo",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Boggo Cloud -komentorivityökalu: julkaise projekti omalta koneelta / Boggo Cloud command-line tool: deploy from your machine",
   "license": "MIT",
   "author": "Boggo Oy",
