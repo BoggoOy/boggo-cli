@@ -889,3 +889,55 @@ test("boggo guide tulostaa ohjeen ilman kirjautumista; vanha portaali = selkeä 
   const help = await run(["help", "guide"], { home, cwd, portal: fakePortal() });
   assert.match(help.out, /boggo guide > BOGGO\.md/);
 });
+
+test("push: staattisen sivuston rakennustiedot ja varoitukset tulosteeseen, muilla tavoilla ei riviä", async () => {
+  const cwd = linkedProject();
+  const home = () => mkdtempSync(join(tmpdir(), "boggo-koti-"));
+  const reply = (deployment) => () => new Response(JSON.stringify({ deployment, steps: [], log: [] }), { status: 200 });
+  const ok = await run(["push", "--prod"], {
+    home: home(),
+    cwd,
+    env: CI,
+    portal: fakePortal({
+      follow: reply({
+        status: "valmis",
+        build: {
+          mode: "staattinen-rakennus",
+          static: { node: "24", packageManager: "npm", outputDir: "dist", redirects: 62, headers: 1, warnings: ["netlify.toml: Plugins ei ole käytössä Boggossa."] },
+        },
+      }),
+    }),
+  });
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(ok.err, /Staattinen sivusto: Node 24 · npm · dist · 62 ohjausta · 1 otsakesääntö/);
+  assert.match(ok.err, /⚠ netlify\.toml: Plugins ei ole käytössä Boggossa\./);
+
+  // Kaatui ennen tulosta: tiedossa olevat kentät ja varoitus näytetään ennen virhettä, puuttuvat jätetään pois.
+  const failed = await run(["push", "--prod"], {
+    home: home(),
+    cwd,
+    env: CI,
+    portal: fakePortal({
+      follow: reply({
+        status: "epaonnistui",
+        error: "Rakennus onnistui, mutta tuloskansiota, jossa on index.html, ei löytynyt.",
+        build: { mode: "staattinen-rakennus", static: { node: "22", packageManager: "pnpm", outputDir: null, redirects: null, headers: null, warnings: ["Node 20 rakennettiin Node 22:lla."] } },
+      }),
+    }),
+  });
+  assert.equal(failed.code, 1);
+  assert.match(failed.err, /Staattinen sivusto: Node 22 · pnpm\n/);
+  assert.ok(failed.err.indexOf("⚠ Node 20") < failed.err.indexOf("tuloskansiota"), failed.err);
+
+  const docker = await run(["push", "--prod"], { home: home(), cwd, env: CI, portal: fakePortal({ follow: reply({ status: "valmis", build: { mode: "dockerfile" } }) }) });
+  assert.equal(docker.code, 0, docker.err);
+  assert.ok(!docker.err.includes("Staattinen sivusto"), docker.err);
+
+  const en = await run(["push", "--prod"], {
+    home: home(),
+    cwd,
+    env: { ...CI, BOGGO_LANG: "en" },
+    portal: fakePortal({ follow: reply({ status: "valmis", build: { mode: "staattinen-rakennus", static: { node: "24", packageManager: "npm", outputDir: "dist", redirects: 1, headers: 4, warnings: [] } } }) }),
+  });
+  assert.match(en.err, /Static site: Node 24 · npm · dist · 1 redirect · 4 header rules/);
+});
