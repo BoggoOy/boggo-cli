@@ -686,6 +686,7 @@ async function follow(ctx, dest, numero, prod, address) {
   }
   ctx.stopLive();
   if (live) finishStage(current, d.deployment.status === "valmis");
+  showBuild(ctx, d.deployment.build);
   const secs = Math.round((ctx.now() - began) / 1000);
   ctx.gap();
   if (d.deployment.status === "valmis") {
@@ -717,6 +718,23 @@ async function follow(ctx, dest, numero, prod, address) {
   ctx.gap();
   ctx.err(t.seeLog(`${ctx.portal}/${dest.projekti}/julkaisut`));
   return 1;
+}
+
+// Staattisen rakennuksen tiedot (rakentajan sopimus 10.6, portaalin deployment.build.static): yksi rivi ja varoitukset.
+// Kentät puuttuvat muilta rakennustavoilta ja palautuksilta; null = ei vielä tiedossa (esim. rakennus kaatui ennen tulosta).
+function showBuild(ctx, build) {
+  const s = build?.mode === "staattinen-rakennus" ? build.static : null;
+  if (!s) return;
+  const { t } = ctx;
+  const parts = [
+    s.node ? `Node ${s.node}` : null,
+    s.packageManager || null,
+    s.outputDir || null,
+    Number.isInteger(s.redirects) ? t.redirectCount(s.redirects) : null,
+    Number.isInteger(s.headers) ? t.headerCount(s.headers) : null,
+  ].filter(Boolean);
+  if (parts.length) ctx.err(`  ${ctx.c.dim(`${t.staticSite}: ${parts.join(" · ")}`)}`);
+  for (const w of (Array.isArray(s.warnings) ? s.warnings : []).slice(0, 20)) ctx.err(`  ${ctx.c.yellow("⚠")} ${w}`);
 }
 
 // ---------------------------------------------------------------------------------------------------------
